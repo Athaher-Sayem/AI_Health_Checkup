@@ -33,6 +33,9 @@ for the new reader, source-image previews, review flags and verification command
 - [Testing](#testing)
 - [Project structure](#project-structure)
 
+After reading a report you can save its values in your own browser and compare
+them with the next one. Values are compared only when the test name and unit match.
+
 ---
 
 ## The core principle
@@ -466,8 +469,9 @@ Medical reports are sensitive. The following are enforced by tests in
 | --- | --- |
 | **Report retention** | Uploads live in a private temp directory and are deleted in a `finally` block — including when processing raises |
 | **Uploaded files are never permanent** | No report bytes are ever written to a permanent location |
-| **Delete option** | `DELETE /api/reports/{id}` removes the result and any temp file; the UI offers a "রিপোর্ট মুছে ফেলুন" button |
+| **Delete option** | `DELETE /api/reports/{id}` removes the result and any temp file; the UI offers a "Delete report" button |
 | **Automatic expiry** | Results are held in memory only, behind a 30-minute TTL |
+| **Comparing over time** | Optional. Only test names, values, units and statuses are saved, and only in the person's own browser (`localStorage`, not encrypted). The server never receives them back. "Delete saved values" removes them |
 | **No content logging** | Report text, values and patient details are never logged. Only HTTP status codes are logged from the Gemini client |
 | **No public exposure** | Temp files are outside any served directory, with `0o600` permissions |
 | **Filename safety** | The client filename is sanitised and never used as a real path; the stored filename is a server-generated UUID |
@@ -570,6 +574,7 @@ Liveness probe. Returns `ai_configured` as a boolean — never the key itself.
 ```bash
 python -m pytest          # backend regression suite
 python -m pytest -v       # verbose
+cd frontend && npm test   # comparing reports over time
 ```
 
 **The Gemini API is never called during tests.** The AI stage is mocked, so the

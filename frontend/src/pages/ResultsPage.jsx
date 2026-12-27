@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Disclaimer from '../components/Disclaimer.jsx'
+import ReportHistory from '../components/ReportHistory.jsx'
 import SummaryCard from '../components/SummaryCard.jsx'
 import TestCard from '../components/TestCard.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -240,6 +241,10 @@ export default function ResultsPage({ reportId, onReset }) {
             PDF or a clearer, well-lit image of the full page.
           </p>
         </div>
+      ) : null}
+
+      {data.results?.length ? (
+        <ReportHistory reportId={reportId} results={data.results} />
       ) : null}
 
       <Disclaimer />
