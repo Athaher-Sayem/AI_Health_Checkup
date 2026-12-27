@@ -17,6 +17,25 @@ for the new reader, source-image previews, review flags and verification command
 
 ---
 
+## How it fits together
+
+```mermaid
+flowchart TD
+    U[PDF or photo] --> A[FastAPI]
+    A --> T{Has a text layer?}
+    T -->|yes| P[Read the text]
+    T -->|no| O[Read the image locally]
+    P --> E[Find the test values]
+    O --> E
+    E --> V[Compare with the ranges printed on the report]
+    V --> G[Gemini explains in plain English]
+    G --> C{Agrees with the checked values?}
+    C -->|yes| R[Result page]
+    C -->|no, after one retry| X[Drop the AI text]
+    X --> R
+    V -->|without an API key| R
+```
+
 ## Contents
 
 - [The core principle](#the-core-principle)
