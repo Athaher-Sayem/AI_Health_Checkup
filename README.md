@@ -681,4 +681,4 @@ AI_Health_Checkup/
 
 ## Licence
 
-Provided as an educational project. Not a medical device.
+[MIT](LICENSE). An educational project, not a medical device.
