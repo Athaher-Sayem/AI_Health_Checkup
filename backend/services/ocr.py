@@ -1,15 +1,7 @@
-"""OCR layer.
+"""Explicit image-reader routing. Neural document vision is the default.
 
-Primary engine: Tesseract (via pytesseract) - requires the Tesseract binary to be
-installed on the host, which is the most reliable option on Windows/Linux/macOS.
-
-Optional engine: PaddleOCR. If the `paddleocr` package is importable it can be
-enabled with OCR_ENGINE=paddle. Both engines are optional at import time, so the
-app starts and still serves text-based PDFs when no OCR engine is installed.
-
-Both paths can read English (test names, units) and Bangla (labels). The
-medical report values are validated by deterministic Python logic afterwards, so
-OCR noise is surfaced as a warning rather than silently trusted.
+Tesseract and Paddle remain opt-in compatibility engines. An unavailable selected
+reader fails visibly rather than silently switching to a different model.
 """
 
 from __future__ import annotations
@@ -25,6 +17,7 @@ from statistics import median
 from PIL import Image, ImageOps
 
 from backend.config import get_settings
+from backend.schemas.report import TextRegion
 from backend.services.ocr_layout import CellVerifier, corroborates_cell, has_table_header, table_text
 
 logger = logging.getLogger(__name__)
@@ -75,6 +68,9 @@ class OcrReading:
     word_confidence: float | None = None
     #: How many words the engine recognised.
     word_count: int = 0
+    engine: str = "tesseract"
+    regions: tuple[TextRegion, ...] = ()
+    warnings: tuple[str, ...] = ()
 
     @property
     def is_legible(self) -> bool:
@@ -132,10 +128,19 @@ def _apply_tesseract_path() -> None:
 
 
 def is_available() -> bool:
-    """True when at least one OCR engine can actually run."""
-    if _tesseract_binary_present():
-        return True
-    return _paddle_available()
+    """Whether the selected reader's runtime is installed (not a model warmup)."""
+    engine = get_settings().ocr_engine
+    if engine == "rapidocr":
+        from backend.services.document_vision import is_available as available
+        return available()
+    if engine == "paddle":
+        return _paddle_available()
+    return _tesseract_binary_present()
+
+
+def _rapid_read_image(data: bytes) -> OcrReading:
+    from backend.services.document_vision import read_image as read
+    return read(data)
 
 
 def _paddle_available() -> bool:  # pragma: no cover - optional dependency
@@ -197,19 +202,21 @@ def read_image(data: bytes) -> OcrReading:
     picture was too small rather than being handed invented rows.
     """
     settings = get_settings()
+    if settings.ocr_engine == "rapidocr":
+        return _rapid_read_image(data)
     image, scale = _preprocess(data)
 
     heights: list[int] = []
     confidences: list[float] = []
-    if _tesseract_binary_present():
+    if settings.ocr_engine == "tesseract" and _tesseract_binary_present():
         text, confidence = _tesseract_ocr(
             image, settings.ocr_lang_list, heights, confidences
         )
-    elif _paddle_available():  # pragma: no cover - optional dependency
+    elif settings.ocr_engine == "paddle" and _paddle_available():  # pragma: no cover
         text, confidence = _paddle_ocr(image)
     else:
         raise OcrUnavailableError(
-            "The Tesseract engine is not installed (see README)"
+            f"The selected {settings.ocr_engine} reader is not installed (see README)."
         )
 
     return OcrReading(
@@ -218,6 +225,7 @@ def read_image(data: bytes) -> OcrReading:
         text_height_px=(median(heights) / scale) if heights else None,
         word_confidence=median(confidences) if confidences else None,
         word_count=len(heights),
+        engine=settings.ocr_engine,
     )
 
 

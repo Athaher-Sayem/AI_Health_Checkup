@@ -77,6 +77,8 @@ def determine_status(result: TestResult) -> ResultStatus:
     Never raises and never guesses: an unparseable or missing reference range
     yields :attr:`ResultStatus.UNKNOWN`.
     """
+    if result.needs_review:
+        return ResultStatus.UNKNOWN
     if result.qualitative and result.value_text:
         return qualitative_status(result.value_text)
 

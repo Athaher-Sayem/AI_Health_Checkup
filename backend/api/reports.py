@@ -61,6 +61,7 @@ class PageReadingModel(BaseModel):
     median_text_height_px: float | None = None
     median_word_confidence: float | None = None
     parsed_rows: int = 0
+    reader: str = "native-text"
 
 
 class ReadTextResponse(BaseModel):
@@ -216,6 +217,7 @@ async def read_text(file: UploadFile = File(...)) -> ReadTextResponse:
                 median_text_height_px=page.median_text_height_px,
                 median_word_confidence=page.median_word_confidence,
                 parsed_rows=page.parsed_rows,
+                reader=page.reader,
             )
             for page in reading.pages
         ],

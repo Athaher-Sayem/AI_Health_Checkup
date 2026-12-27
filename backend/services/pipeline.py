@@ -27,6 +27,8 @@ from backend.services import (
     pdf_processor,
     report_summary,
     validator,
+    document_nlp,
+    document_evidence,
 )
 from backend.services.extractor import extract_tests
 from backend.utils.file_handler import TempUpload
@@ -55,9 +57,11 @@ def _read_document(upload: TempUpload) -> tuple[list[PageText], DocumentKind, li
     # Image upload.
     data = upload.path.read_bytes()
     kind = DocumentKind.IMAGE
+    reading = None
     try:
         reading = ocr.read_image(data)
         text, confidence = reading.text, reading.confidence
+        warnings.extend(reading.warnings)
     except ocr.OcrUnavailableError as exc:
         warnings.append(f"The image text could not be read ({exc}).")
         text, confidence = "", None
@@ -73,7 +77,13 @@ def _read_document(upload: TempUpload) -> tuple[list[PageText], DocumentKind, li
     if not text.strip():
         warnings.append("No text could be read from the image.")
 
-    page = PageText(page=1, text=text, ocr_used=True, ocr_confidence=confidence)
+    page = PageText(page=1, text=text, ocr_used=True, ocr_confidence=confidence,
+                    reader=reading.engine if reading else get_settings().ocr_engine,
+                    regions=list(reading.regions) if reading and text else [],
+                    legible=reading.is_legible if reading else False,
+                    text_height_px=reading.text_height_px if reading else None,
+                    word_confidence=reading.word_confidence if reading else None,
+                    word_count=reading.word_count if reading else None)
     return [page], kind, warnings
 
 
@@ -95,6 +105,10 @@ def _explain(results, meta: ExtractionMeta):
             None,
         )
 
+    # Uncertain readings are visible for review, but not explained as facts.
+    results = [result for result in results if not result.needs_review]
+    if not results:
+        return [], medical_explainer.empty_validation(results), False, None, None
     prompt = medical_explainer.build_user_prompt(results)
     collected: list[str] = []
 
@@ -159,10 +173,15 @@ def analyze_upload(upload: TempUpload) -> ReportRecord:
     pages, kind, warnings = _read_document(upload)
 
     extraction = extract_tests(pages)
-    warnings.extend(extraction.warnings)
+    document_evidence.attach(extraction.results, pages, upload.path, previews=False)
+    structured = document_nlp.extract(pages, extraction.results)
+    warnings.extend(structured.warnings)
+    if not structured.results:
+        warnings.extend(extraction.warnings)
+    document_evidence.attach(structured.results, pages, upload.path)
 
     # Deterministic authority for every status.
-    results = validator.apply_validation(extraction.results)
+    results = validator.apply_validation(structured.results)
     counts = validator.count_results(results)
     groups = validator.group_results(results)
     if any(page.ocr_used for page in pages):
@@ -179,8 +198,12 @@ def analyze_upload(upload: TempUpload) -> ReportRecord:
         document_kind=kind,
         ocr_used=any(page.ocr_used for page in pages),
         page_count=len(pages),
-        extractor="deterministic",
+        extractor=("document-vision" if any(page.reader == "rapidocr" for page in pages) else "deterministic")
+        + ("+nlp" if any(result.nlp_checked for result in results) else ""),
         warnings=warnings,
+        readers=list(dict.fromkeys(page.reader for page in pages)),
+        nlp_status=structured.status,
+        review_required=sum(result.needs_review for result in results),
     )
 
     explanations, validation, ai_enabled, ai_error, ai_notice = _explain(results, meta)

@@ -99,7 +99,7 @@ export function analyzeReport(reportId) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ report_id: reportId }),
     }).then(parse),
-    180000,
+    240000,
     'Analysis timed out. Please try again.',
   )
 }

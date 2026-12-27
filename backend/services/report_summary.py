@@ -73,7 +73,7 @@ def build_summary(results: list[TestResult], counts: Counts) -> ReportSummary:
     if counts.unknown:
         bullets.append(
             f"{counts.unknown} results could not be classified "
-            "because a reference range is missing or the value is unclear."
+            "because a reference range is missing, the value is unclear, or source review is required."
         )
 
     # Name the low/high tests explicitly - these are the deterministic facts the

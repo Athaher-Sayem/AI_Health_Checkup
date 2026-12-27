@@ -83,13 +83,19 @@ def run():
         page.screenshot(path=str(SCREENSHOTS / "home-dark.png"), full_page=True, animations="disabled")
 
         report = {
-            "filename": "sample.pdf", "meta": {"page_count": 1, "ocr_used": False},
-            "counts": {"total": 2, "normal": 0, "low": 1, "high": 0, "abnormal": 1, "unknown": 0},
-            "summary": {"headline": "Your report at a glance", "bullets": ["2 results outside range."],
+            "filename": "sample.pdf", "meta": {"page_count": 1, "ocr_used": True,
+                "readers": ["rapidocr"], "nlp_status": "completed", "review_required": 1},
+            "counts": {"total": 2, "normal": 0, "low": 1, "high": 0, "abnormal": 0, "unknown": 1},
+            "summary": {"headline": "Your report at a glance", "bullets": ["1 result outside range; 1 needs review."],
                 "important_note": "Discuss your report with your doctor."},
             "groups": {"Outside range": [{"test_name": "Hemoglobin", "value_text": "10.2", "unit": "g/dL",
-                "status": "low", "source_page": 1, "reference": {"raw_text": "12-16"}}]},
-            "results": [{"test_name": "Hemoglobin"}], "explanations": [],
+                "status": "low", "source_page": 1, "reference": {"raw_text": "12-16"},
+                "nlp_checked": True, "source_confidence": 0.98,
+                "source_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII="}],
+                "Unable to determine": [{"test_name": "Glucose", "value_text": "?", "unit": "mg/dL",
+                "status": "unknown", "source_page": 1, "needs_review": True,
+                "review_reasons": ["The source row contains uncertain text."]}]},
+            "results": [{"test_name": "Hemoglobin"}, {"test_name": "Glucose"}], "explanations": [],
         }
         page.route("**/api/reports/upload", lambda route: route.fulfill(json={"report_id": "sample"}))
         page.route("**/api/reports/analyze", lambda route: route.fulfill(json={"report_id": "sample"}))
@@ -103,14 +109,22 @@ def run():
         english(page)
         expect(page.get_by_role("heading", name="Report results", exact=True)).to_be_visible()
         english(page)
-        expect(page.locator(".group-title")).to_contain_text("Outside range")
+        expect(page.locator(".group-title").first).to_contain_text("Outside range")
         expect(page.get_by_text("Low", exact=True)).not_to_have_count(0)
         expect(page.get_by_text("Abnormal", exact=True)).to_be_visible()
+        expect(page.get_by_text("Local document vision", exact=True)).to_be_visible()
+        expect(page.get_by_text("Needs review", exact=True)).to_be_visible()
+        expect(page.get_by_text("NLP checked against source", exact=True)).to_be_visible()
+        page.get_by_text("Compare with source image", exact=True).click()
+        expect(page.get_by_role("img", name="Source row for Hemoglobin, page 1")).to_be_visible()
+        expect(page.get_by_text("Recognition score: 98%", exact=True)).to_be_visible()
         for width in [320, 390, 768, 1440]:
             page.set_viewport_size({"width": width, "height": 900})
             no_overflow(page)
+        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
         page.screenshot(path=str(SCREENSHOTS / "results.png"), full_page=True)
         page.get_by_role("button", name="Switch to light mode").click()
+        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
         page.screenshot(path=str(SCREENSHOTS / "results-light.png"), full_page=True, animations="disabled")
         page.emulate_media(media="print")
         expect(page.locator(".nav")).to_be_hidden()

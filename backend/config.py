@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -64,6 +65,9 @@ class Settings(BaseSettings):
     result_ttl_minutes: int = Field(default=30, alias="RESULT_TTL_MINUTES", ge=1)
 
     # --- OCR ---
+    ocr_engine: Literal["rapidocr", "tesseract", "paddle"] = Field(default="rapidocr", alias="OCR_ENGINE")
+    vision_min_score: float = Field(default=0.90, alias="VISION_MIN_SCORE", ge=0.5, le=1.0)
+    nlp_extraction_enabled: bool = Field(default=True, alias="NLP_EXTRACTION_ENABLED")
     ocr_languages: str = Field(default="eng+ben", alias="OCR_LANGUAGES")
     ocr_dpi: int = 220
     #: Full path to the Tesseract binary. Only needed when it is not on PATH

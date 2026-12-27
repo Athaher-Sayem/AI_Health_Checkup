@@ -18,6 +18,7 @@ import fitz  # PyMuPDF
 from backend.schemas.report import DocumentKind, PageText
 from backend.services import ocr
 from backend.services.ocr_layout import table_text
+from backend.services.extractor import extract_tests
 
 #: A page needs only a little selectable text to skip OCR. This is deliberately
 #: low: a page holding a single test row is short but is still a text PDF, and
@@ -151,10 +152,17 @@ def extract_pdf(path: str, ocr_scanned_pages: bool = True) -> PdfResult:
                 len(cleaned) >= TEXT_LAYER_CHAR_THRESHOLD
                 and bool(_ALNUM_RE.search(cleaned))
             )
+            table = None
+            if has_text:
+                table = _table_text_from_words(_page_text_layer_words(page))
+                native = PageText(page=page_number, text=table if table else cleaned)
+                if ocr_scanned_pages and page.get_images() and not extract_tests([native]).results:
+                    # Selectable headers/watermarks must not hide an image-only
+                    # report body. Logos do not force OCR when native rows exist.
+                    has_text = False
             if has_text:
                 # The text layer holds one cell per line, so the rows are
                 # rebuilt from where the words sit on the page.
-                table = _table_text_from_words(_page_text_layer_words(page))
                 result.raw_pages.append(cleaned)
                 result.pages.append(
                     PageText(
@@ -169,7 +177,7 @@ def extract_pdf(path: str, ocr_scanned_pages: bool = True) -> PdfResult:
             if not ocr_scanned_pages:
                 result.raw_pages.append(cleaned)
                 result.pages.append(
-                    PageText(page=page_number, text=cleaned, ocr_used=True)
+                    PageText(page=page_number, text=cleaned, ocr_used=True, reader="not-read")
                 )
                 continue
 
@@ -177,13 +185,14 @@ def extract_pdf(path: str, ocr_scanned_pages: bool = True) -> PdfResult:
                 png_bytes = _page_image_png(page, ocr.get_render_dpi())
                 reading = ocr.read_image(png_bytes)
                 ocr_text, confidence = reading.text, reading.confidence
+                result.warnings.extend(f"Page {page_number}: {warning}" for warning in reading.warnings)
             except ocr.OcrUnavailableError as exc:
                 result.warnings.append(
                     f"Page {page_number}: OCR is unavailable ({exc})."
                 )
                 result.raw_pages.append(cleaned)
                 result.pages.append(
-                    PageText(page=page_number, text=cleaned, ocr_used=True)
+                    PageText(page=page_number, text=cleaned, ocr_used=True, reader="unavailable")
                 )
                 continue
 
@@ -210,6 +219,12 @@ def extract_pdf(path: str, ocr_scanned_pages: bool = True) -> PdfResult:
                     text=_clean_page_text(combined),
                     ocr_used=True,
                     ocr_confidence=confidence,
+                    reader=reading.engine,
+                    regions=list(reading.regions) if ocr_text else [],
+                    legible=reading.is_legible,
+                    text_height_px=reading.text_height_px,
+                    word_confidence=reading.word_confidence,
+                    word_count=reading.word_count,
                 )
             )
 

@@ -162,6 +162,7 @@ export default function TextReadPage() {
                   {t('page_label')} {page.page}
                 </h3>
                 <span className="badge">{page.source}</span>
+                {page.reader ? <span className="badge">{page.reader === 'rapidocr' ? 'Local document vision' : page.reader}</span> : null}
                 <span className="badge">
                   {t('measure_rows')}: {page.parsed_rows}
                 </span>

@@ -21,6 +21,21 @@ from backend.services import extractor  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def legacy_reader_regression_environment(monkeypatch):
+    """Keep existing engine regressions deterministic and prevent live NLP calls.
+
+    Neural/NLP test modules explicitly opt into their respective paths and mock
+    only the model boundary. Actual neural inference has a separate smoke test.
+    """
+    from backend.config import get_settings
+    monkeypatch.setenv("OCR_ENGINE", "tesseract")
+    monkeypatch.setenv("NLP_EXTRACTION_ENABLED", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def clean_temp_files(tmp_path, monkeypatch):
     """Temp uploads never leak between tests."""
     from backend.utils import file_handler

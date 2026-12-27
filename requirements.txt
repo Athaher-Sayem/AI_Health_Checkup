@@ -10,6 +10,8 @@ pymupdf>=1.24.0
 pillow>=10.3.0
 
 # ---- OCR ----
+rapidocr==3.10.0
+onnxruntime==1.31.0
 # Tesseract engine is a system dependency (see README).
 # Install the Python wrapper here; the engine comes from the OS package.
 pytesseract>=0.3.10

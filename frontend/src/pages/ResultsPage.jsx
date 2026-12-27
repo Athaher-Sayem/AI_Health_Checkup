@@ -135,6 +135,25 @@ export default function ResultsPage({ reportId, onReset }) {
         </p>
       </header>
 
+      {data.meta?.readers?.length ? (
+        <section className="reader-status" aria-label="How your report was read">
+          <div>
+            <strong>{data.meta.readers.includes('rapidocr') ? 'Local document vision' : 'Report text extraction'}</strong>
+            <p>{data.meta.readers.includes('rapidocr')
+              ? 'Image reading runs on this server. Report images are not sent to the language model.'
+              : 'Selectable PDF text is used directly to avoid unnecessary image recognition.'}</p>
+          </div>
+          <div>
+            <strong>{data.meta.nlp_status === 'completed' ? 'NLP source check completed'
+              : data.meta.nlp_status === 'partial' ? 'NLP source check partially completed'
+              : 'Local extraction available'}</strong>
+            <p>{data.meta.review_required > 0
+              ? `${data.meta.review_required} reading(s) need review. Uncertain readings are not classified as normal, high or low.`
+              : 'Range comparisons use Python, not the language model. Always compare readings with your report.'}</p>
+          </div>
+        </section>
+      ) : null}
+
       <section className="verdict" aria-label="Results overview">
         <div className="verdict-strip" role="img" aria-label={segments.map((seg) => `${seg.label}: ${seg.value}`).join(', ')}>
           {segments.map((seg) =>

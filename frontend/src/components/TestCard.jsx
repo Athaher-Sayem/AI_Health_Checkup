@@ -1,3 +1,5 @@
+import SourceEvidence from './SourceEvidence.jsx'
+
 const STATUS_CLASS = {
   normal: 'badge badge--normal',
   low: 'badge badge--low',
@@ -33,8 +35,9 @@ export default function TestCard({ result, explanation }) {
       </p>
 
       <p className="test-source">Source: page {result.source_page}</p>
+      <SourceEvidence result={result} />
 
-      {explanation ? (
+      {explanation && !result.needs_review ? (
         <div className="test-explanation">
           {explanation.simple_explanation ? (
             <div>
