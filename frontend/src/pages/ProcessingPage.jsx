@@ -3,8 +3,8 @@ import { useRequest } from '../hooks/useRequest.js'
 import { analyzeReport } from '../services/api.js'
 
 const STEPS = [
-  'Reading your report',
-  'Identifying test results',
+  'Reading document text and image layout',
+  'Structuring source-grounded test results',
   'Verifying values and reference ranges',
   'Preparing plain-English explanations',
 ]

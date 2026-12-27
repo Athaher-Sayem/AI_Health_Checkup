@@ -34,6 +34,7 @@ class PageReading:
     median_text_height_px: float | None = None
     median_word_confidence: float | None = None
     parsed_rows: int = 0
+    reader: str = "native-text"
 
 
 @dataclass(slots=True)
@@ -70,9 +71,10 @@ def _read_image(path: Path, filename: str) -> TextReading:
         word_count=reading.word_count,
         median_text_height_px=reading.text_height_px,
         median_word_confidence=reading.word_confidence,
+        reader=reading.engine,
     )
 
-    warnings: list[str] = []
+    warnings: list[str] = list(reading.warnings)
     illegible = (
         reading.text_height_px is not None or reading.word_confidence is not None
     ) and not reading.is_legible
@@ -116,7 +118,11 @@ def _read_pdf(path: Path, filename: str) -> TextReading:
                 characters=len(page.text),
                 lines=len(page.text.splitlines()),
                 raw_text=raw if raw != page.text else None,
-                legible=None if not page.ocr_used else True,
+                legible=page.legible,
+                reader=page.reader,
+                word_count=page.word_count,
+                median_text_height_px=page.text_height_px,
+                median_word_confidence=page.word_confidence,
             )
         )
 

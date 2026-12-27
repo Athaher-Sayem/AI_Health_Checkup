@@ -123,7 +123,7 @@ export default function HomePage({ health, maxSizeMb, onUploaded }) {
         <p className="hero-tagline">{t('tagline')}</p>
         <ol className="how-it-works" aria-label="How it works">
           <li><span className="how-step" aria-hidden="true">1</span><div><h2>Upload your report</h2><p>A lab report PDF or a clear photo is all you need.</p></div></li>
-          <li><span className="how-step" aria-hidden="true">2</span><div><h2>See the verified results</h2><p>Values are checked against the ranges printed on your report.</p></div></li>
+          <li><span className="how-step" aria-hidden="true">2</span><div><h2>Read with document vision + NLP</h2><p>Local image reading, source-checked fields, and clear warnings when text is uncertain.</p></div></li>
           <li><span className="how-step" aria-hidden="true">3</span><div><h2>Understand what they mean</h2><p>Read plain-English explanations, then talk with your doctor.</p></div></li>
         </ol>
       </header>
@@ -227,6 +227,10 @@ export default function HomePage({ health, maxSizeMb, onUploaded }) {
         <div><h2>Better input. Clearer results.</h2><p>Use the original PDF when possible. For photos, keep the whole page in focus with good lighting and no glare.</p></div>
         <div><h2>Your report is the source.</h2><p>We use the reference ranges on your document. Missing or unclear information is marked as uncertain, never guessed.</p></div>
       </section>
+
+      {health?.document_reader === 'rapidocr' && health.document_vision_available === false ? (
+        <p className="notice" role="status">Local document vision is not installed. Install the backend requirements before uploading photos or scanned PDFs. Text PDFs can still be read.</p>
+      ) : null}
 
       <Disclaimer
         aiNotice={

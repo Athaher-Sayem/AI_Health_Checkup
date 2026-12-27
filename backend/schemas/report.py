@@ -62,6 +62,14 @@ class UploadResponse(BaseModel):
     expires_in_minutes: int
 
 
+class TextRegion(BaseModel):
+    """One geometrically reconstructed source row; coordinates are normalised."""
+
+    text: str
+    bbox: tuple[float, float, float, float]
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+
+
 class PageText(BaseModel):
     """Extracted raw text for one page. Kept so the source is auditable."""
 
@@ -70,6 +78,12 @@ class PageText(BaseModel):
     ocr_used: bool = False
     #: Rough OCR confidence 0-1 when the page went through OCR.
     ocr_confidence: float | None = None
+    reader: str = "native-text"
+    regions: list[TextRegion] = Field(default_factory=list)
+    legible: bool | None = None
+    text_height_px: float | None = None
+    word_confidence: float | None = None
+    word_count: int | None = None
 
 
 class ExtractionMeta(BaseModel):
@@ -80,6 +94,9 @@ class ExtractionMeta(BaseModel):
     page_count: int
     extractor: str = "deterministic"
     warnings: list[str] = Field(default_factory=list)
+    readers: list[str] = Field(default_factory=list)
+    nlp_status: str = "not_used"
+    review_required: int = 0
 
 
 class ReferenceRangeInfo(BaseModel):
@@ -110,6 +127,13 @@ class TestResult(BaseModel):
     #: Verbatim line the value came from, for auditability.
     raw_line: str = ""
     qualitative: bool = False
+    extraction_method: str = "deterministic"
+    nlp_checked: bool = False
+    needs_review: bool = False
+    review_reasons: list[str] = Field(default_factory=list)
+    source_bbox: tuple[float, float, float, float] | None = None
+    source_confidence: float | None = None
+    source_image: str | None = None
 
 
 class Counts(BaseModel):
@@ -222,3 +246,6 @@ class HealthResponse(BaseModel):
     #: The subset of ``supported_types`` that is read as an image, so the
     #: interface does not have to guess how the server reads a file.
     image_types: list[str] = []
+    document_reader: str = "rapidocr"
+    document_vision_available: bool = False
+    nlp_configured: bool = False

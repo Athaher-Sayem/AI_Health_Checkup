@@ -3,9 +3,13 @@
 Upload a medical test report as a **PDF or image** and read it explained in simple
 **English**.
 
-The application extracts the facts printed on the report, decides whether each
+The application uses **local document vision + source-grounded NLP** to extract
+the facts printed on the report, decides whether each
 value falls inside the reference range **that same report printed**, and only then
 asks a Gemini model to explain those verified facts in plain language.
+
+See [Document vision setup, evidence and limitations](docs/document-vision.md)
+for the new reader, source-image previews, review flags and verification commands.
 
 > **This is an education tool, not a diagnostic one.** It does not diagnose
 > diseases, prescribe medication, or replace a doctor. See
@@ -29,6 +33,9 @@ asks a Gemini model to explain those verified facts in plain language.
 - [Testing](#testing)
 - [Project structure](#project-structure)
 
+After reading a report you can save its values in your own browser and compare
+them with the next one. Values are compared only when the test name and unit match.
+
 ---
 
 ## The core principle
@@ -38,7 +45,9 @@ The whole design follows one rule:
 ```
 Original Report
       ↓
-Extract Facts          (deterministic, no model)
+Read Text + Layout    (native PDF or local neural vision)
+      ↓
+Structure Facts       (local parser + source-checked NLP)
       ↓
 Verify Facts           (deterministic, no model)
       ↓
@@ -80,7 +89,7 @@ number into a sentence a non-medical reader can understand.
 │                                                          │
 │  pdf_processor ──► extractor ──► validator ──► summary   │
 │        │                                          ▲       │
-│        └──► ocr (Tesseract / PaddleOCR)     authoritative│
+│        └──► local document vision + grounded NLP         │
 │                                                          │
 │  medical_explainer ──► gemini_client  (optional, prose)  │
 │                                                          │
@@ -93,8 +102,10 @@ number into a sentence a non-medical reader can understand.
 1. **Read** — PyMuPDF pulls the text layer from a PDF. A page without usable text
    is treated as a scan and rendered to an image for OCR. Images go straight to
    OCR. Every chunk of text keeps its 1-based page number.
-2. **Extract** — regex-based parsing turns each report row into a structured
-   `TestResult`. Patient demographics and lab metadata are filtered out.
+2. **Extract** — local parsing turns report rows into structured `TestResult`
+   values. Optional NLP structures eligible lab rows; every returned field must
+   match its source. Patient demographics and lab metadata are excluded from this
+   request. NLP-only recovered and uncertain rows require review.
 3. **Validate** — `validator.py` compares each value against the reference range
    printed on the report and assigns `low` / `normal` / `high` / `abnormal` /
    `unknown`.
@@ -119,8 +130,9 @@ deterministic results.
 
 - Python 3.11+
 - Node.js 18+
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) — only needed for
-  scanned PDFs and image uploads
+- Pretrained local vision models — installed through `requirements.txt`; the
+  first model smoke test downloads missing weights (no GPU required)
+- Tesseract is optional, only for explicit legacy-engine rollback
 
 ### 1. Backend
 
@@ -137,7 +149,19 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Install Tesseract
+### 2. Prepare local document vision
+
+```bash
+python scripts/verify_document_vision.py
+```
+
+This verifies actual local neural inference on a synthetic report, without
+sending it to a cloud AI. See [the vision guide](docs/document-vision.md) for
+NLP setup, model-cache preparation and limitations.
+
+#### Optional: install the legacy Tesseract reader
+
+Set `OCR_ENGINE=tesseract` only if you explicitly want the legacy reader.
 
 Tesseract is a system dependency, not a Python package.
 
@@ -251,26 +275,28 @@ Reports arrive in two very different forms, and the pipeline handles both.
 
 ### Text-based PDFs (fast path)
 
-PyMuPDF reads the text layer directly. No OCR, no image conversion, no accuracy
-loss. This is the preferred route whenever it works.
+PyMuPDF reads the text layer directly. No OCR or image conversion is needed.
+This avoids image-recognition errors and is preferred whenever the layer is usable.
 
 A page is considered to have a usable text layer when it has at least 12
 characters containing at least one alphanumeric character. The threshold is
 deliberately low: a page holding a single test row is short but is still a text
-PDF, and OCR would be slower *and* less accurate for no benefit.
+PDF, and OCR would be slower *and* less accurate for no benefit. If a page has
+embedded images but its text layer contains no usable test rows, document vision
+also reads the page so a selectable header cannot hide a scanned report body.
 
 ### Scanned PDFs and images
 
 1. The page is rendered to a PNG at 220 DPI (`OCR_DPI`).
-2. The image is preprocessed: EXIF orientation applied, converted to greyscale,
-   autocontrast applied to sharpen faint print.
-3. OCR runs and the text is tagged with the page it came from.
+2. EXIF orientation is applied and large images are bounded in size.
+3. Local PP-OCRv5 detects and recognises text boxes, retaining their coordinates,
+   recognition scores and original page numbers.
+4. Layout reconstruction preserves cell ownership. Uncertain cells become `?`.
 
-**OCR engine selection.** Tesseract is primary and works out of the box on all
-three platforms. If `paddleocr` is importable it is used as a fallback when
-Tesseract is unavailable. When no engine is installed, scanned documents do not
-crash the request: the page is returned with a warning explaining that OCR is
-unavailable.
+**Reader selection.** `OCR_ENGINE=rapidocr` is the default. The legacy Tesseract
+and Paddle readers must be selected explicitly. An unavailable selected engine
+returns a visible warning, not a silent switch to a different reader. See the
+[vision guide](docs/document-vision.md) for setup and first-use model downloads.
 
 ### OCR quality
 
@@ -322,7 +348,8 @@ result page with no explanation.
 ## Validation
 
 `validator.py` is the sole authority on status. It never calls a model and never
-accepts model output.
+accepts an AI-assigned status. All comparisons use source-matched fields; rows
+marked for review remain `unknown`.
 
 ```
 value = 10.2,  reference = 12–16   →   10.2 < 12    →  LOW
@@ -362,10 +389,10 @@ Do not recommend any medication, dose, or stopping a medicine.
 It also requires three distinct sections per test, so the user can always tell
 extracted fact from general education:
 
-1. **সহজ ব্যাখ্যা** — what the report actually shows.
-2. **সাধারণ তথ্য** — what the test generally measures, and what an abnormal
+1. **What your report shows** — what the report actually shows.
+2. **About this test** — what the test generally measures, and what an abnormal
    result can *sometimes* be associated with.
-3. **যা নির্ধারণ করা যায়নি** — what cannot be concluded from this report.
+3. **What this cannot tell you** — what cannot be concluded from this report.
 
 ### The validation layer
 
@@ -406,23 +433,24 @@ This application **must not** and does not:
 - Replace a doctor
 
 Language is kept cautious by construction. The prompt requires phrasing such as
-"এটি বিভিন্ন কারণে হতে পারে।" and "শুধু এই রিপোর্টের ভিত্তিতে কারণ নিশ্চিত করা যায় না।"
+"This can happen for several reasons" and "The cause cannot be determined from this report alone."
 
-Status labels come from a **fixed vocabulary** — কম, স্বাভাবিক, বেশি, স্বাভাবিক
-সীমার বাইরে, নির্ধারণ করা যায়নি. The word "dangerous" or "critical" appears
+Status labels come from a **fixed vocabulary** — Low, Normal, High,
+Outside range, Unable to determine. The word "dangerous" or "critical" appears
 only when the report itself prints such a flag.
 
 A disclaimer is displayed on the home screen, in the summary, and on the results
 screen:
 
-> এই অ্যাপটি শুধুমাত্র মেডিকেল রিপোর্টের তথ্য সহজ ভাষায় বোঝাতে সাহায্য করে।
-> এটি কোনো রোগ নির্ণয় বা চিকিৎসার বিকল্প নয়।
-> চিকিৎসা সংক্রান্ত সিদ্ধান্তের জন্য যোগ্য চিকিৎসকের পরামর্শ নিন।
+> This app helps explain medical report information in plain English.
+> It does not diagnose conditions or replace medical care.
+> Consult a qualified healthcare professional before making medical decisions.
 
 **Limitations worth stating plainly:**
 
-- Extraction is regex-based. An unusual report layout may not parse, and the
-  application will show fewer results rather than wrong ones.
+- Extraction combines local neural vision, deterministic parsing and optional
+  source-grounded NLP. Unusual layouts may still be missed or misread. Review
+  source images; a high recognition score is not proof that a value is correct.
 - Reference ranges vary between laboratories. This tool reports what *your*
   report says; it cannot tell you whether that range is right for you.
 - A value inside the range is not proof of health, and a value outside it is not
@@ -441,13 +469,14 @@ Medical reports are sensitive. The following are enforced by tests in
 | --- | --- |
 | **Report retention** | Uploads live in a private temp directory and are deleted in a `finally` block — including when processing raises |
 | **Uploaded files are never permanent** | No report bytes are ever written to a permanent location |
-| **Delete option** | `DELETE /api/reports/{id}` removes the result and any temp file; the UI offers a "রিপোর্ট মুছে ফেলুন" button |
+| **Delete option** | `DELETE /api/reports/{id}` removes the result and any temp file; the UI offers a "Delete report" button |
 | **Automatic expiry** | Results are held in memory only, behind a 30-minute TTL |
+| **Comparing over time** | Optional. Only test names, values, units and statuses are saved, and only in the person's own browser (`localStorage`, not encrypted). The server never receives them back. "Delete saved values" removes them |
 | **No content logging** | Report text, values and patient details are never logged. Only HTTP status codes are logged from the Gemini client |
 | **No public exposure** | Temp files are outside any served directory, with `0o600` permissions |
 | **Filename safety** | The client filename is sanitised and never used as a real path; the stored filename is a server-generated UUID |
 | **Content verification** | Magic bytes are checked so a zip renamed `.pdf` is rejected |
-| **Identifier minimisation** | Patient name, age, sex, phone and referring doctor are filtered before extraction, so they never reach the model or the response |
+| **Identifier minimisation** | NLP structuring receives only allowlisted lab rows with a restricted field grammar, not full pages. Source previews and original text remain sensitive report data; the filters are not a general de-identification guarantee |
 | **Minimal data sent to the model** | Only test name, value, unit, printed reference range, verified status and page number — never a name or identifier |
 | **Keys stay server-side** | The API key is never returned by any endpoint |
 
@@ -545,6 +574,7 @@ Liveness probe. Returns `ai_configured` as a boolean — never the key itself.
 ```bash
 python -m pytest          # backend regression suite
 python -m pytest -v       # verbose
+cd frontend && npm test   # comparing reports over time
 ```
 
 **The Gemini API is never called during tests.** The AI stage is mocked, so the
@@ -619,7 +649,10 @@ AI_Health_Checkup/
 │   │   └── reports.py              upload / analyze / get / delete
 │   ├── services/
 │   │   ├── pdf_processor.py        Text extraction, scan detection
-│   │   ├── ocr.py                  Tesseract + optional PaddleOCR
+│   │   ├── ocr.py                  Explicit reader selection
+│   │   ├── document_vision.py      Local neural recognition and source regions
+│   │   ├── document_nlp.py         Source-grounded text structuring
+│   │   ├── document_evidence.py    Bounded source previews and review flags
 │   │   ├── extractor.py            Deterministic test extraction
 │   │   ├── validator.py            Deterministic status authority
 │   │   ├── medical_explainer.py    Prompt, parsing, contradiction check
@@ -648,4 +681,4 @@ AI_Health_Checkup/
 
 ## Licence
 
-Provided as an educational project. Not a medical device.
+[MIT](LICENSE). An educational project, not a medical device.

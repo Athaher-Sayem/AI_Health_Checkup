@@ -11,6 +11,7 @@ from backend.api.reports import router as reports_router
 from backend.config import get_settings
 from backend.schemas.report import HealthResponse
 from backend.utils import file_handler
+from backend.services import ocr
 
 # Privacy: keep logs free of report text, values and patient information.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -60,4 +61,7 @@ def health() -> HealthResponse:
             for extension in file_handler.SUPPORTED_EXTENSIONS
             if extension not in file_handler.DOCUMENT_EXTENSIONS
         ),
+        document_reader=current.ocr_engine,
+        document_vision_available=ocr.is_available(),
+        nlp_configured=current.nlp_extraction_enabled and current.has_ai_key,
     )

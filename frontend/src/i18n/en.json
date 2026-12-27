@@ -9,8 +9,6 @@
   "print_pdf": "Print / Save as PDF",
   "copy_summary": "Copy summary",
   "loading": "Loading…",
-  "history": "History",
-  "compare": "Compare",
   "nav_analyse": "Analyse",
   "nav_read_text": "Read text",
   "read_text_title": "See what your report says.",
@@ -28,7 +26,7 @@
   "measure_lines": "Lines",
   "measure_words": "Words",
   "measure_text_height": "Text height",
-  "measure_confidence": "Read confidence",
+  "measure_confidence": "Recognition score",
   "measure_legible": "Legible",
   "yes": "Yes",
   "no": "No"
